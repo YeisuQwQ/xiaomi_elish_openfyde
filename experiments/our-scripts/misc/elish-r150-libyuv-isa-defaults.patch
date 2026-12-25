@@ -1,0 +1,18 @@
+diff --git a/BUILD.gn b/BUILD.gn
+--- a/BUILD.gn
++++ b/BUILD.gn
+@@ -7,6 +7,7 @@
+ # be found in the AUTHORS file in the root of the source tree.
+ 
++import("//build/config/chromeos/cpu_arch.gni")
+ import("//build/config/features.gni")
+ import("//testing/test.gni")
+ import("libyuv.gni")
+ 
+@@ -247,5 +248,5 @@
+     use_libcxx_modules = false
+ 
+     # SVE2 is an Armv9-A feature.
+-    cflags = [ "-march=armv9-a+i8mm+sve2" ]
++    cflags = [ "-march=armv9-a+i8mm+sve2${cros_arm64_extension_arch_suffix}" ]
+   }

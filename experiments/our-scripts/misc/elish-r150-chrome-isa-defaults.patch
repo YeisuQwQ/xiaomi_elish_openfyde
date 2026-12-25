@@ -1,0 +1,167 @@
+diff --git a/build/config/chromeos/cpu_arch.gni b/build/config/chromeos/cpu_arch.gni
+new file mode 100644
+--- /dev/null
++++ b/build/config/chromeos/cpu_arch.gni
+@@ -0,0 +1,13 @@
++if (target_os == "chromeos") {
++  declare_args() {
++    cros_target_cpu_arch = ""
++    cros_arm64_arch_as_default = false
++  }
++}
++
++cros_arm64_extension_arch_suffix = ""
++if (target_os == "chromeos" && current_os == "chromeos" &&
++    current_cpu == "arm64" && cros_arm64_arch_as_default &&
++    cros_target_cpu_arch == "armv8.2-a+norcpc") {
++  cros_arm64_extension_arch_suffix = "+norcpc"
++}
+diff --git a/build/config/compiler_cpu_abi.gn b/build/config/compiler_cpu_abi.gn
+--- a/build/config/compiler_cpu_abi.gn
++++ b/build/config/compiler_cpu_abi.gn
+@@ -3,5 +3,6 @@
+ # found in the LICENSE file.
+ 
+ import("//build/config/chromeos/args.gni")
++import("//build/config/chromeos/cpu_arch.gni")
+ import("//build/toolchain/toolchain.gni")
+ 
+@@ -15,11 +16,2 @@
+ 
+-if (target_os == "chromeos") {
+-  declare_args() {
+-    # Setting this value selects a specific CPU type among the broader
+-    # class selected by target_cpu. For example, a build with
+-    # target_cpu="arm64" may set cros_target_cpu_arch="armv8-a+crc+crypto").
+-    cros_target_cpu_arch = ""
+-  }
+-}
+-
+ cpu_abi_cflags = []
+@@ -85,11 +77,13 @@
+   } else if (current_cpu == "arm64") {
+     if (is_clang && !is_android && !is_fuchsia && !is_chromeos_device) {
+       cpu_abi_cflags += [ "--target=aarch64-linux-gnu" ]
+       cpu_abi_ldflags += [ "--target=aarch64-linux-gnu" ]
+     }
+     if (target_os == "chromeos" && cros_target_cpu_arch != "" &&
+         is_a_target_toolchain) {
+-      cpu_abi_cflags += [ "-march=$cros_target_cpu_arch" ]
++      if (!(is_chromeos_device && cros_arm64_arch_as_default)) {
++        cpu_abi_cflags += [ "-march=$cros_target_cpu_arch" ]
++      }
+       cpu_abi_ldflags += [ "-march=$cros_target_cpu_arch" ]
+     }
+   } else if (current_cpu == "mipsel") {
+diff --git a/build/toolchain/cros/BUILD.gn b/build/toolchain/cros/BUILD.gn
+--- a/build/toolchain/cros/BUILD.gn
++++ b/build/toolchain/cros/BUILD.gn
+@@ -3,5 +3,7 @@
+ # found in the LICENSE file.
+ 
++import("//build/config/chromeos/args.gni")
++import("//build/config/chromeos/cpu_arch.gni")
+ import("//build/config/compiler/compiler.gni")
+ import("//build/config/sysroot.gni")
+ import("//build/toolchain/cros_toolchain.gni")
+@@ -15,6 +17,12 @@
+     sysroot = target_sysroot
+   }
+ 
++  if (target_os == "chromeos" && cros_arm64_arch_as_default) {
++    assert(is_chromeos_device && target_cpu == "arm64" &&
++           cros_target_cpu_arch == "armv8.2-a+norcpc")
++    early_arch_flags = "-mcpu=generic -march=$cros_target_cpu_arch"
++  }
++
+   extra_cflags = cros_target_extra_cflags
+   extra_cppflags = cros_target_extra_cppflags
+   extra_cxxflags = cros_target_extra_cxxflags
+diff --git a/build/toolchain/gcc_toolchain.gni b/build/toolchain/gcc_toolchain.gni
+--- a/build/toolchain/gcc_toolchain.gni
++++ b/build/toolchain/gcc_toolchain.gni
+@@ -282,6 +282,11 @@
+       default_executable_extension = ""
+     }
+ 
++    early_arch_flags = ""
++    if (defined(invoker.early_arch_flags) && invoker.early_arch_flags != "") {
++      early_arch_flags = " " + invoker.early_arch_flags
++    }
++
+     # Bring these into our scope for string interpolation with default values.
+     if (defined(invoker.extra_cflags) && invoker.extra_cflags != "") {
+       extra_cflags = " " + invoker.extra_cflags
+@@ -348,8 +353,8 @@
+       precompiled_header_type = "gcc"
+ 
+       # {{output}} may contain .dwo file, so use $output instead of {{output}}
+       # in command.
+-      command = "$coverage_wrapper$cc $md -MF $depfile {{defines}} {{include_dirs}} {{cflags}} {{cflags_c}}${extra_cppflags}${extra_cflags}${module_name_flag} -c {{source}} -o $output"
++      command = "$coverage_wrapper$cc${early_arch_flags} $md -MF $depfile {{defines}} {{include_dirs}} {{cflags}} {{cflags_c}}${extra_cppflags}${extra_cflags}${module_name_flag} -c {{source}} -o $output"
+       depsformat = "gcc"
+       description = "CC {{output}}"
+       outputs = [ output ]
+@@ -361,8 +366,8 @@
+       precompiled_header_type = "gcc"
+ 
+       # {{output}} may contain .dwo file, so use $output instead of {{output}}
+       # in command.
+-      command = "$coverage_wrapper$cxx $md -MF $depfile {{defines}} {{include_dirs}} {{cflags}} {{cflags_cc}}${extra_cppflags}${extra_cxxflags} {{module_deps}}${module_name_flag} -c {{source}} -o $output"
++      command = "$coverage_wrapper$cxx${early_arch_flags} $md -MF $depfile {{defines}} {{include_dirs}} {{cflags}} {{cflags_cc}}${extra_cppflags}${extra_cxxflags} {{module_deps}}${module_name_flag} -c {{source}} -o $output"
+       depsformat = "gcc"
+       description = "CXX {{output}}"
+       outputs = [ output ]
+@@ -373,7 +378,7 @@
+ 
+       # Module file doesn't need coverage instrumentation because module files
+       # represent interfaces rather than implementations.
+-      command = "$cxx -MD -MF $depfile {{defines}} {{include_dirs}} {{cflags}} {{cflags_cc}}${extra_cppflags}${extra_cxxflags} {{module_deps_no_self}} -fmodule-name=\"{{cc_module_name}}\" -x c++ -Xclang -emit-module -c {{source}} -o {{output}}"
++      command = "$cxx${early_arch_flags} -MD -MF $depfile {{defines}} {{include_dirs}} {{cflags}} {{cflags_cc}}${extra_cppflags}${extra_cxxflags} {{module_deps_no_self}} -fmodule-name=\"{{cc_module_name}}\" -x c++ -Xclang -emit-module -c {{source}} -o {{output}}"
+       depsformat = "gcc"
+       description = "CXX_MODULE {{output}}"
+       outputs = [ "$object_subdir/{{source_name_part}}.pcm" ]
+@@ -382,7 +387,7 @@
+     tool("asm") {
+       # For GCC we can just use the C compiler to compile assembly.
+       depfile = "{{output}}.d"
+-      command = "$asm $md -MF $depfile {{defines}} {{include_dirs}} {{asmflags}}${extra_asmflags} -c {{source}} -o {{output}}"
++      command = "$asm${early_arch_flags} $md -MF $depfile {{defines}} {{include_dirs}} {{asmflags}}${extra_asmflags} -c {{source}} -o {{output}}"
+       depsformat = "gcc"
+       description = "ASM {{output}}"
+       outputs = [ "$object_subdir/{{source_name_part}}.o" ]
+diff --git a/third_party/libaom/BUILD.gn b/third_party/libaom/BUILD.gn
+--- a/third_party/libaom/BUILD.gn
++++ b/third_party/libaom/BUILD.gn
+@@ -5,5 +5,6 @@
+ import("//build/buildflag_header.gni")
+ import("//build/config/android/config.gni")
+ import("//build/config/arm.gni")
++import("//build/config/chromeos/cpu_arch.gni")
+ import("//testing/libfuzzer/fuzzer_test.gni")
+ import("//testing/test.gni")
+@@ -287,5 +288,6 @@
+       configs -= [ "//build/config/compiler:default_init_stack_vars" ]
+       if (!is_win || is_clang) {
+-        cflags = [ "-march=armv9-a+i8mm+sve2" ]
++        cflags =
++            [ "-march=armv9-a+i8mm+sve2${cros_arm64_extension_arch_suffix}" ]
+       }
+       sources = aom_av1_common_intrin_sve2
+diff --git a/third_party/libvpx/BUILD.gn b/third_party/libvpx/BUILD.gn
+--- a/third_party/libvpx/BUILD.gn
++++ b/third_party/libvpx/BUILD.gn
+@@ -5,5 +5,6 @@
+ import("//build/config/android/config.gni")
+ import("//build/config/arm.gni")
+ import("//build/config/chrome_build.gni")
++import("//build/config/chromeos/cpu_arch.gni")
+ import("//testing/test.gni")
+ import("//third_party/libvpx/libvpx_srcs.gni")
+@@ -394,5 +395,5 @@
+       configs += [ "//build/config/compiler:no_chromium_code" ]
+       configs += [ ":libvpx_config" ]
+-      cflags = [ "-march=armv9-a+sve2" ]
++      cflags = [ "-march=armv9-a+sve2${cros_arm64_extension_arch_suffix}" ]
+       if (cpu_arch_full == "arm64") {
+         sources = libvpx_srcs_arm64_sve2

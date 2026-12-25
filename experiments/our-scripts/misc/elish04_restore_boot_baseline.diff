@@ -1,0 +1,41 @@
+diff --git a/arch/arm64/kernel/head.S b/arch/arm64/kernel/head.S
+--- a/arch/arm64/kernel/head.S
++++ b/arch/arm64/kernel/head.S
+@@ -191,11 +191,3 @@
+ SYM_CODE_START_LOCAL(preserve_boot_args)
+-	adr_l	x4, __elish_dtb
+-	movz	x5, #0xaf00, lsl #16
+-	mov	x6, #0x22000
+-1:
+-	ldr	w7, [x4], #4
+-	str	w7, [x5], #4
+-	subs	x6, x6, #4
+-	b.ne	1b
+-	movz	x21, #0xaf00, lsl #16
++	mov	x21, x0
+ 	elish04_mark	elish04_marker_entry, 27
+diff --git a/arch/arm64/kernel/pi/map_kernel.c b/arch/arm64/kernel/pi/map_kernel.c
+--- a/arch/arm64/kernel/pi/map_kernel.c
++++ b/arch/arm64/kernel/pi/map_kernel.c
+@@ -275,3 +275,3 @@
+-	if (false && IS_ENABLED(CONFIG_RANDOMIZE_BASE)) {
++	if (IS_ENABLED(CONFIG_RANDOMIZE_BASE)) {
+ 		u64 kaslr_seed = kaslr_early_init(fdt_mapped, chosen);
+ 
+diff --git a/arch/arm64/mm/proc.S b/arch/arm64/mm/proc.S
+--- a/arch/arm64/mm/proc.S
++++ b/arch/arm64/mm/proc.S
+@@ -546,6 +546,4 @@
+ 	msr	mair_el1, mair
+-	mov_q	x1, (1 << 37) | (1 << 38) | (1 << 39) | (1 << 52) | (1 << 54) | (1 << 58)
+-	bic	x16, x16, x1
+ 	msr	tcr_el1, tcr
+ 
+ 	mrs_s	x1, SYS_ID_AA64MMFR3_EL1
+@@ -573,6 +571,4 @@
+ 	mov_q	x0, INIT_SCTLR_EL1_MMU_ON
+-	mov_q	x1, (1 << 37) | (1 << 57)
+-	bic	x0, x0, x1
+ 	ret					// return to head.S
+ 
+ 	.unreq	mair

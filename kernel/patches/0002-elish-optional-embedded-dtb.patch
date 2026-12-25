@@ -1,0 +1,38 @@
+--- a/arch/arm64/kernel/head.S
++++ b/arch/arm64/kernel/head.S
+@@ -168,7 +168,18 @@
+  * Preserve the arguments passed by the bootloader in x0 .. x3
+  */
+ SYM_CODE_START_LOCAL(preserve_boot_args)
+-	mov	x21, x0				// x21=FDT
++	mov	x21, x0				// x21=FDT (writable bootloader buffer)
++	adr_l	x4, __elish_dtb
++	ldr	w5, [x4, #4]
++	rev	w5, w5
++	mov	x6, x21
++	mov	x7, x4
++1:
++	ldr	x8, [x7], #8
++	str	x8, [x6], #8
++	subs	x5, x5, #8
++	b.hi	1b
++	dmb	sy
+ 
+ 	adr_l	x0, boot_args			// record the contents of
+ 	stp	x21, x1, [x0]			// x0 .. x3 at kernel entry
+@@ -183,6 +194,7 @@
+ 0:	str_l   x19, mmu_enabled_at_boot, x0
+ 	ret
+ SYM_CODE_END(preserve_boot_args)
++.extern __elish_dtb
+ 
+ 	/*
+ 	 * Initialize CPU registers with task-specific and cpu-specific context.
+--- a/arch/arm64/kernel/Makefile
++++ b/arch/arm64/kernel/Makefile
+@@ -90,3 +90,5 @@
+ 
+ # for cleaning
+ subdir- += vdso vdso32
++
++obj-$(CONFIG_ELISH_BUILTIN_DTB) += elish_dtb.o

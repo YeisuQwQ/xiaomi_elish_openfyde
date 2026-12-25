@@ -1,131 +1,96 @@
 # Xiaomi Pad 5 Pro Wi-Fi（elish）OpenFyde 移植
 
-本仓库面向 **Xiaomi Pad 5 Pro Wi-Fi**（代号 `elish`、骁龙 870 / SM8250、CSOT 屏幕），整理并公开 OpenFyde / FydeOS 移植所需的**未构建源码、内核补丁、设备树、配置文件和辅助脚本**。
+本仓库面向 **Xiaomi Pad 5 Pro Wi-Fi**（代号 `elish`、骁龙 870 / SM8250、CSOT / BOE 屏幕），公开 OpenFyde / FydeOS 移植所需的**源码、内核补丁、设备树、配置文件和构建脚本**。
 
-> 本仓库只包含文本源码与配置，**不包含**编译好的系统镜像、内核二进制、UEFI 镜像或厂商固件压缩包。
-
-## 你能用这个项目做什么
-
-1. **自己构建内核与模块**：仓库提供 Linux 7.3.8 针对 elish 的源码补丁、设备树源文件、内核配置片段和构建脚本；
-2. **生成 FydeOS 设备包**：仓库内置 `device/device-xiaomi-elish` 设备清单，以及通用 ChromaOS 构建器源码，可自行构建针对内置 `linux` 分区（`/dev/sda36`）的 FydeOS 镜像；
-3. **临时启动和排查问题**：提供 USB RNDIS 维护网络、Wi-Fi 启动、触摸桥和物理分区只读探测等源码，用于定位启动、显示和联网问题。
+你可以：
+- **自己从源码构建**：仓库提供的 `0001` 内核补丁和 `defconfig-elish-7.3.8.config` 已在全新解压的 Linux 7.3.8 源码树上通过**从零全量编译测试**（实测编出 `Image`、CSOT 和 BOE 两个 DTB）；
+- **直接下载测试内核**：到 [Releases](https://github.com/YeisuQwQ/xiaomi_elish_openfyde/releases) 下载已编译好的内核 Image、DTB 和打包好的 `boot.img`（仅供 `fastboot boot` 临时测试，详见 Release 说明）；
+- **构建 FydeOS 设备包**：仓库内置 `device/device-xiaomi-elish` 设备清单（面向内置 `linux` 分区 `/dev/sda36`）与 ChromaOS 构建器源码。
 
 ## 目前实测到哪一步
 
-截至当前真机验证，以下环节已经在 `elish` 实机上跑通：
-
+在真实 elish 平板上已经验证：
 - 内核从内置 `/dev/sda36`（GPT 标签 `linux`）挂载根文件系统；
-- 原版 Upstart 作为 PID 1 启动，并触发启动任务；
-- DRM 驱动 1600×2560 屏幕点亮，Chromium / OOBE 欢迎界面显示；
+- 原版 Upstart 作为 PID 1 启动并执行启动任务；
+- DRM 点亮 1600×2560 屏幕，Chromium 欢迎页（OOBE）显示；
 - `ElisTouchScreen` 触摸设备被 Chromium 打开；
-- QCA6390 无线网卡加载，底层扫描正常，FydeOS 网络选择页面显示多个 Wi-Fi 条目；
+- QCA6390 无线网卡可以创建 `wlan0`、扫描热点并在 FydeOS 网络选择页面显示热点列表；
 - USB RNDIS 维护网络与 SSH 可用于远程调试。
 
 尚未完全解决的部分：
+- **Wi-Fi“正在连接”**：Wi-Fi 已能关联路由器（WPA 状态 `completed`），但 DHCP 地址分配与 PatchPanel 服务在未完整启动的原生环境会报错，导致拿不到 IPv4 地址；
+- **访客桌面完整进入**：加密保险库挂载和加密后端仍需联调；
+- **持久自动启动**：目前图形与无线启动辅助脚本尚未全部固化为默认自启流程；
+- 电池、充电、音频、蓝牙、休眠、摄像头和 USB-C 外设仍需验证。
 
-- **DHCP 与 PatchPanel 联网流程**：Wi-Fi 关联成功后，需要补齐临时环境的 DHCP 目录与 PatchPanel 服务，否则界面会一直显示“正在连接”；
-- **访客桌面完整进入**：加密挂载命名空间、加密后端和磁盘空间保护仍需联调；
-- **长期稳定启动**：目前的图形与无线辅助步骤主要保存在内存挂载中，尚未封装成完全自动化的持久系统镜像；
-- 电池、充电、音频、蓝牙、休眠、摄像头和 USB-C 外设需要逐项验证。
+## 能不能直接刷入？
+
+**当前阶段不建议普通用户直接刷写 `flash` 到任何分区。** 原因是：
+1. 系统进入完整桌面和联网还需要人工处理 DHCP / PatchPanel / 加密挂载环境，尚不是“刷入即进桌面”的成品系统；
+2. 第一次测试请务必使用 `fastboot boot <boot.img>` **临时启动**，不改动磁盘上的任何分区；
+3. 任何时候都不要覆盖 `boot_a`、`super`、`userdata`、`esp` 或 `dtbo`。本项目测试的内置根分区是标签为 `linux` 的 `/dev/sda36`，操作前必须备份 GPT 与该分区。
 
 ## 目录说明
 
 ```text
 device/
-  device-xiaomi-elish/   ChromaOS / FydeOS 设备清单 device.yaml 与覆盖配置
-  elish/                 设备说明
+  device-xiaomi-elish/   ChromaOS / FydeOS 设备清单 device.yaml
 kernel/
-  build/                 内核 Image、DTB 与 UFS 模块构建脚本
-  configs/               elish OpenFyde 内核配置片段
-  dts/                   elish BOE / CSOT 设备树源码
-  patches/               针对 Linux 7.3.8 源码的内核补丁与 series
-  probes/                内核早期启动测试源码
+  build/                 经编译测试的内核 Image/DTB 与模块构建脚本
+  configs/               经编译验证的完整 defconfig-elish-7.3.8.config 与片段
+  dts/                   CSOT / BOE 设备树源码及验证过的 hybrid DTB 反编译文本
+  patches/               干净的 Linux 7.3.8 补丁与 series 文件
+  probes/                早期内核启动测试源码
+  elish_dtb.S            可选的内嵌 DTB 汇编模板
 runtime/
   touch/                 触控桥源码
   usb/                   USB RNDIS 维护网络源码
   wifi/                  QCA6390 与原生网络服务启动脚本
 tools/
-  inspect/               设备与仓库安全检查脚本
-  pack/                  镜像打包辅助脚本（不刷写）
+  inspect/               设备检查脚本
+  pack/                  boot.img 打包脚本（只生成文件，不刷写）
   probe/                 内置盘只读探测源码
 vendor/
   chromaos/              Project ChromaOS 构建器源码（MIT）
-  xiaomi-elish-linux/    elish 内核与固件集成脚本（已包含本地配置修正）
+  xiaomi-elish-linux/    elish 内核与固件集成脚本（含本地配置修正）
+experiments/             移植过程中的自写调试脚本与补丁归档（仅作回溯参考）
+docs/                    构建指南、测试步骤和实验笔记
 ```
 
-## 准备环境
+## 从零构建（最简步骤）
 
-构建主机建议使用 Linux 或 WSL（Debian / Ubuntu）：
+请先阅读详细文档：[docs/build-and-boot.md](docs/build-and-boot.md)。
 
-- `clang`、`lld`、`llvm` 或 `aarch64-linux-gnu-gcc` 交叉工具链；
-- `make`、`bc`、`bison`、`flex`、`libssl-dev`、`device-tree-compiler`；
-- `git`、`python3`、`mtools`、`dosfstools`、`e2fsprogs`、`sgdisk`、`zstd`；
-- 真机测试需要 Android Platform Tools（`fastboot`、`adb`）和解锁 bootloader 的平板。
+关键前提：
+- 解压 Linux 7.3.8 源码包必须用 Linux 下系统自带的 **`tar -xf`**（保留软链接）。**不要用 Python `tarfile` 在 Windows 上解压**，否则软链接损坏会导致编译报 `unistd_64.h` 缺失；
+- 安装 `clang`、`lld`、`aarch64-linux-gnu-gcc`、`bc`、`bison`、`flex`、`libssl-dev`、`dtc` 等工具链。
 
-电量请务必充到 **30% 以上**，最好接上充电器。
-
-## 安全须知（必读）
-
-1. **先临时启动，再考虑刷写**：第一次测试一律使用 `fastboot boot <镜像>`，不要直接 `fastboot flash`；
-2. **保护手机系统分区**：不要覆盖 `boot_a`、`super`、`userdata` 或 `esp`。本项目的物理根文件系统目标是标签为 `linux` 的 `/dev/sda36`；
-3. **先备份**：操作内置分区前请备份 GPT 和重要数据；
-4. **不要用 U 盘或外接键鼠作为依赖**：调试优先走 USB 数据线上的 Fastboot、ADB 或 RNDIS。
-
-## 构建步骤（概览）
-
-### 1. 准备内核源码并应用补丁
-
-下载对应版本的 Linux 7.3.8 源码，在源码根目录执行：
+执行：
 
 ```bash
-git apply --check /path/to/kernel/patches/0001-elish-7.3.8-display-rcpc-pac-initmem-drm.patch
-git apply /path/to/kernel/patches/0001-elish-7.3.8-display-rcpc-pac-initmem-drm.patch
-cp /path/to/kernel/dts/sm8250-xiaomi-elish-* arch/arm64/boot/dts/qcom/
+python3 kernel/build/build-image-and-dtb.py \
+  --source /path/to/linux-elish-7.3.8 \
+  --apply-patches \
+  --out ./out/kernel
+
+python3 tools/pack/pack-boot-image.py \
+  --kernel ./out/kernel/Image \
+  --out ./out/fydeos-elish-boot.img
 ```
 
-也可参考 `vendor/xiaomi-elish-linux/scripts/build-kernel.sh` 自动获取 SM8250 分支源码并应用完整补丁集。
-
-### 2. 配置与编译
+然后仅临时启动：
 
 ```bash
-export ARCH=arm64
-export LLVM=1
-export CROSS_COMPILE=aarch64-linux-gnu-
-export ELISH_KERNEL_SOURCE=/path/to/linux-elish-7.3.8
-
-# 合入配置片段后 olddefconfig
-python3 kernel/build/build-image-and-dtb.py
-export ELISH_MODULE_OUTPUT=./out/modules
-python3 kernel/build/build-ufs-modules.py
+fastboot -s <你的设备序列号> boot ./out/fydeos-elish-boot.img
 ```
 
-### 3. 构建 FydeOS 设备镜像（仅生成文件）
-
-把编译得到的 `Image`、DTB、模块压缩包以及你自行合法获取的 FydeOS VMware ARM64 镜像放入对应目录后，参考：
-
-- `device/device-xiaomi-elish/README.md`
-- `vendor/chromaos/README.md`
-
-先用 `tools/validate-device.py` 检查 `device.yaml` 格式，再在离线目录中生成测试镜像。
-
-## 测试与排错
-
-详见 [docs/testing.md](docs/testing.md)。
-
-遇到 Wi-Fi 一直“正在连接”时，先看是不是拿到了 IPv4 地址：
-
-```bash
-iw dev wlan0 link
-ip addr show wlan0
-```
-
-如果已经显示 `connected` 或 WPA 状态为 `completed`，但没有 IPv4 地址，说明卡在 DHCP / PatchPanel，而不是密码错误。请把脱敏后的日志整理后通过 Issue 反馈。
+> 如果平板连续测试失败后报 `Load Error`，先执行 `fastboot -s <序列号> reboot bootloader` 重置引导器状态再试。
 
 ## 第三方代码与许可证
 
 - 本仓库原创脚本和文档默认采用 MIT License（见 [LICENSE](LICENSE)）。
 - `vendor/chromaos/` 来自 [Project-ChromaOS/ChromaOS](https://github.com/Project-ChromaOS/ChromaOS)，遵循其 MIT 许可证。
-- `vendor/xiaomi-elish-linux/` 整理自 [lgs3137/xiaomi-elish-linux](https://github.com/lgs3137/xiaomi-elish-linux)，仅保留源码、脚本和配置；原厂固件和预编译镜像未包含在内，其授权与下载请遵循原项目说明。
-- `kernel/dts/` 与补丁基于上游 Linux 内核，遵循 GPL-2.0。
+- `vendor/xiaomi-elish-linux/` 整理自 [lgs3137/xiaomi-elish-linux](https://github.com/lgs3137/xiaomi-elish-linux)，仅包含源码、脚本和配置，不含原厂固件与预编译镜像；请遵循原项目的授权说明。
+- `kernel/dts/` 和 `kernel/patches/` 基于 Linux 内核，遵循 GPL-2.0。
 
-欢迎通过 Pull Request 提交源码改进，但请不要在 PR 中附带私钥、日志或编译产物。
+欢迎通过 Issue / Pull Request 提交改进，请不要附带私钥、个人日志或编译产物。
