@@ -1,0 +1,52 @@
+os_label: FydeOS
+device:
+  vendor: xiaomi
+  codename: elish
+  name: Xiaomi Pad 5 Pro Wi-Fi
+  soc: sm8250
+  gpu_profile: qcom-adreno
+boot:
+  uefi: boot/uefi.img
+  kernel: kernel/Image
+  dtb: kernel/sm8250-xiaomi-elish-csot.dtb
+  esp_subdir: chroma-elish
+  image_relpath: /chroma-elish/fydeos.img
+  partlabel: linux
+  rootpart: 36
+  timeout: 3
+  cmdline:
+    - clk_ignore_unused
+    - pd_ignore_unused
+    - acpi=off
+    - raid=noautodetect
+    - console=tty0
+    - console=ttyMSM0,115200n8
+  early_modules: []
+  drm_wait_paths:
+    - /dev/dri/card0
+    - /dev/dri/renderD128
+  bootmgr: external
+kernel:
+  version: 7.3.8-elish-arm64+
+  modules: kernel/modules.tar.zst
+  firmware: firmware/firmware.tar.zst
+  prune_old_modules: true
+  firmware_sets: []
+features:
+  crostini_bridge: true
+android:
+  dri_devices:
+    - [226, 0, /dev/dri/card0]
+chrome:
+  remove_flags:
+    - --disable-features=FallbackToSWIfGLES3NotSupported
+    - --remote-debugging-port=9229
+  add_flags:
+    - --ignore-gpu-blocklist
+    - --enable-gpu-rasterization
+    - --use-gl=angle
+    - --use-angle=gl-egl
+    - --touch-events=enabled
+overlays:
+  rootfs: rootfs-overlay
+  state: state-overlay

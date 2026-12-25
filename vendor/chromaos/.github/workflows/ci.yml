@@ -1,0 +1,36 @@
+name: CI
+
+on:
+  push:
+    branches: ["main", "master"]
+  pull_request:
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            gcc-aarch64-linux-gnu libc6-dev-arm64-cross cpio gzip python3-yaml
+
+      - name: Build universal ARM64 initramfs
+        run: bash initramfs/build_initrd.sh /tmp/initrd-test.img
+
+      - name: Syntax check Python tools
+        run: |
+          python3 -m py_compile \
+            common/patchers.py \
+            tools/chroma-build.py \
+            tools/verify-image.py \
+            tools/validate-device.py \
+            tools/new-device.py
+
+      - name: Run unit tests & scaffold smoke check
+        run: |
+          python3 -m unittest discover -s tests -v
+          python3 tools/new-device.py --vendor ci --codename sample --soc sm8750 --out /tmp/device-ci-sample
+          python3 tools/validate-device.py --device /tmp/device-ci-sample

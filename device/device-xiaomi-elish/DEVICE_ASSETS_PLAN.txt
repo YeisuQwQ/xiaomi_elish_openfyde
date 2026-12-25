@@ -1,0 +1,8 @@
+Place locally built (untracked) assets here before running ChromaOS builder:
+  boot/uefi.img
+  kernel/Image
+  kernel/sm8250-xiaomi-elish-csot.dtb
+  kernel/modules.tar.zst
+  firmware/firmware.tar.zst
+
+Do NOT commit these binary files to Git.

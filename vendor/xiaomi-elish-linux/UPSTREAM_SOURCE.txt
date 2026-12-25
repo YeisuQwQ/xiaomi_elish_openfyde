@@ -1,0 +1,5 @@
+Source repository: https://github.com/lgs3137/xiaomi-elish-linux
+Baseline commit: 84a638e0b5a347f4a8eff34820e2f1871f7f3412
+Local uncommitted modifications included: kernel/config and scripts/build-firmware.sh
+Note: prebuilt boot images, UEFI EFI binaries and vendor firmware binaries are intentionally excluded.
+Please follow the upstream repository for full license and redistribution terms of firmware sets.

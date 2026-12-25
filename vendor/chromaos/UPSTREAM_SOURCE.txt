@@ -1,0 +1,4 @@
+Source repository: https://github.com/Project-ChromaOS/ChromaOS
+Baseline commit: 3f569f7eb525c474c58f81050a45ef9c218bd8d1
+License: MIT (see vendor/chromaos/LICENSE).
+Only source scripts, templates, C files and documentation are included; build outputs are excluded.
